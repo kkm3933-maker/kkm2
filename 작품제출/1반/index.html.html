@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>별 받기 (Star Catcher) - 정밀 모드</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Jua & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans KR', sans-serif;
+      background: #060a16;
+      color: #f8fafc;
+      touch-action: none;
+    }
+
+    .font-game {
+      font-family: 'Jua', sans-serif;
+    }
+
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 55%, #d97706 100%);
+      color: #0f172a;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 28px rgba(245, 158, 11, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    @keyframes urgentPulse {
+      0%, 100% { transform: scale(1); color: #f87171; }
+      50% { transform: scale(1.14); color: #ef4444; }
+    }
+    .timer-urgent {
+      animation: urgentPulse 0.65s ease-in-out infinite;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #22d3ee;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+  <!-- 숨겨진 웹캠 비디오 엘리먼트 -->
+  <video id="webcam-video" autoplay playsinline muted class="hidden"></video>
+
+  <!-- 풀스크린 메인 게임 캔버스 -->
+  <canvas id="game-canvas" class="block w-full h-full"></canvas>
+
+  <!-- 상단 HUD -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between gap-2">
+    <!-- 점수 & 최고 점수 -->
+    <div class="flex items-center gap-2">
+      <div class="glass rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5 min-w-[86px] sm:min-w-[110px]">
+        <div class="text-[10px] sm:text-xs text-sky-200 font-semibold tracking-wider">점수</div>
+        <div id="score-el" class="font-game text-2xl sm:text-3xl text-amber-300 leading-none mt-0.5 tabular-nums">0</div>
+      </div>
+      <div class="glass rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 min-w-[80px] sm:min-w-[100px]">
+        <div class="text-[10px] sm:text-xs text-indigo-200 font-semibold tracking-wider">최고</div>
+        <div id="highscore-el" class="font-game text-xl sm:text-2xl text-white leading-none mt-0.5 tabular-nums">0</div>
+      </div>
+    </div>
+
+    <!-- 중앙 20초 타이머 -->
+    <div class="glass rounded-2xl px-5 py-2 sm:px-7 sm:py-2.5 text-center">
+      <div class="text-[10px] sm:text-xs text-slate-300 font-semibold tracking-wider">남은 시간</div>
+      <div id="timer-el" class="font-game text-2xl sm:text-4xl text-white leading-none mt-0.5 tabular-nums">20</div>
+    </div>
+
+    <!-- 음소거 버튼 -->
+    <div class="pointer-events-auto">
+      <button id="mute-btn" type="button" aria-label="효과음 켜기/끄기" class="glass rounded-full w-10 h-10 flex items-center justify-center text-lg hover:bg-white/10 transition cursor-pointer">
+        <span id="mute-icon">🔊</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 우측 하단 작은 디버그 박스 -->
+  <aside class="fixed bottom-3 right-3 z-20 glass rounded-2xl p-2.5 sm:p-3 w-[184px] sm:w-[210px]">
+    <div class="flex items-center justify-between gap-1 mb-2">
+      <span id="tracking-badge" class="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30">
+        <span id="tracking-dot" class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+        <span id="tracking-text">마우스·키보드</span>
+      </span>
+      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+        정밀 모드
+      </span>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between text-[10px] sm:text-[11px] text-slate-200 mb-1">
+        <span>판정 반경</span>
+        <span id="hit-radius-val" class="font-mono text-cyan-300 font-bold">8px</span>
+      </div>
+      <input id="hit-radius-slider" type="range" min="4" max="18" step="1" value="8" class="w-full" />
+    </div>
+  </aside>
+
+  <!-- 좌측 하단 간단 조작 안내 -->
+  <div class="pointer-events-none fixed bottom-3 left-3 z-20 hidden sm:flex items-center gap-2 glass rounded-xl px-3 py-1.5 text-[11px] text-slate-200">
+    <span>조작:</span>
+    <span class="text-cyan-300 font-semibold">검지 손끝</span>
+    <span>/</span>
+    <span>마우스·터치</span>
+    <span>/</span>
+    <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono text-[10px]">←</kbd>
+    <kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono text-[10px]">→</kbd>
+  </div>
+
+  <!-- 시작 화면 오버레이 -->
+  <div id="start-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm">
+    <div class="glass rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center border border-white/20">
+      <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-500 shadow-lg shadow-amber-500/30 mb-3 text-3xl">
+        ⭐
+      </div>
+      <h1 class="font-game text-4xl sm:text-5xl text-white tracking-wide mb-1">별 받기</h1>
+      <p class="text-cyan-200 text-xs sm:text-sm font-semibold mb-5">정밀 손끝 조준 웹캠 미니게임</p>
+
+      <div class="bg-slate-900/65 rounded-2xl p-3.5 text-sm text-slate-100 flex items-center justify-center gap-3 mb-6 border border-white/10 font-semibold">
+        <span class="text-amber-300">⭐ 별 +1점</span>
+        <span class="text-slate-500">|</span>
+        <span class="text-rose-400">💣 폭탄 -3점</span>
+        <span class="text-slate-500">|</span>
+        <span class="text-sky-300">⏱ 20초</span>
+      </div>
+
+      <button id="start-btn" type="button" class="btn-primary font-game text-2xl px-8 py-3.5 rounded-2xl w-full cursor-pointer">
+        게임 시작
+      </button>
+      <p class="text-[11px] text-slate-400 mt-3">
+        카메라가 없거나 거부되어도 마우스·터치·방향키로 바로 즐길 수 있어요
+      </p>
+    </div>
+  </div>
+
+  <!-- 게임 종료 오버레이 -->
+  <div id="gameover-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="glass rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center border border-white/20">
+      <div id="record-badge" class="hidden inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-300 text-xs font-bold mb-2">
+        🎉 최고 점수 갱신!
+      </div>
+      <h2 class="font-game text-4xl text-white mb-1">게임 종료!</h2>
+      <p class="text-slate-300 text-sm mb-5">20초 동안 멋진 플레이였어요.</p>
+
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-white/10">
+          <div class="text-xs text-sky-200 mb-1">최종 점수</div>
+          <div id="final-score-el" class="font-game text-3xl text-amber-300 tabular-nums">0</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-white/10">
+          <div class="text-xs text-indigo-200 mb-1">최고 점수</div>
+          <div id="final-highscore-el" class="font-game text-3xl text-white tabular-nums">0</div>
+        </div>
+      </div>
+
+      <button id="restart-btn" type="button" class="btn-primary font-game text-2xl px-8 py-3.5 rounded-2xl w-full cursor-pointer">
+        다시 하기
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. DOM 참조
+      // ============================================================
+      const video = document.getElementById('webcam-video');
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreEl = document.getElementById('score-el');
+      const highscoreEl = document.getElementById('highscore-el');
+      const timerEl = document.getElementById('timer-el');
+      const muteBtn = document.getElementById('mute-btn');
+      const muteIcon = document.getElementById('mute-icon');
+
+      const trackingDot = document.getElementById('tracking-dot');
+      const trackingText = document.getElementById('tracking-text');
+      const hitRadiusSlider = document.getElementById('hit-radius-slider');
+      const hitRadiusVal = document.getElementById('hit-radius-val');
+
+      const startOverlay = document.getElementById('start-overlay');
+      const startBtn = document.getElementById('start-btn');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const restartBtn = document.getElementById('restart-btn');
+      const finalScoreEl = document.getElementById('final-score-el');
+      const finalHighscoreEl = document.getElementById('final-highscore-el');
+      const recordBadge = document.getElementById('record-badge');
+
+      // ============================================================
+      // 2. 게임 상수 및 상태
+      // ============================================================
+      const GAME_DURATION = 20;
+      const STORAGE_KEY = 'star_catcher_precision_highscore_v1';
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = 1;
+
+      let isPlaying = false;
+      let score = 0;
+      let highScore = 0;
+      try {
+        highScore = Number(localStorage.getItem(STORAGE_KEY) || 0) || 0;
+      } catch (e) {
+        highScore = 0;
+      }
+      let timeLeft = GAME_DURATION;
+      let timerIntervalId = null;
+      let lastTime = 0;
+
+      let starSpawnTimer = 0;
+      let bombSpawnTimer = 1.4;
+      let screenShake = 0;
+      let redFlash = 0;
+
+      let hitRadius = 8; // 기본 정밀 판정 반경 (4~18px)
+      let isMuted = false;
+      let audioCtx = null;
+
+      // 카메라 / 손끝 추적 상태
+      let webcamReady = false;
+      let handActive = false;
+      let lastHandTimestamp = 0;
+      let handLandmarks = null;
+      let handsInstance = null;
+      let handSending = false;
+
+      // 포인터 (정규화 좌표 0..1)
+      const pointer = {
+        x: 0.5,
+        y: 0.65,
+        targetX: 0.5,
+        targetY: 0.65
+      };
+
+      // 키보드 입력
+      const keys = {
+        left: false,
+        right: false,
+        up: false,
+        down: false
+      };
+
+      // 오브젝트 배열
+      let stars = [];
+      let bombs = [];
+      let particles = [];
+      let shockwaves = [];
+      let popups = [];
+      let bgStars = [];
+
+      highscoreEl.textContent = String(highScore);
+
+      // ============================================================
+      // 3. 캔버스 리사이즈 & 배경 별 초기화
+      // ============================================================
+      function initBgStars() {
+        bgStars = [];
+        for (let i = 0; i < 90; i++) {
+          bgStars.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            r: Math.random() * 1.8 + 0.5,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1 + Math.random() * 2,
+            alpha: 0.25 + Math.random() * 0.65
+          });
+        }
+      }
+
+      function resizeCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        initBgStars();
+      }
+
+      // ============================================================
+      // 4. Web Audio API 효과음
+      // ============================================================
+      function ensureAudio() {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+        } catch (e) {}
+      }
+
+      function playChimeSound() {
+        if (isMuted || !audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(784, now);
+          osc.frequency.exponentialRampToValueAtTime(1174, now + 0.12);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } catch (e) {}
+      }
+
+      function playBoomSound() {
+        if (isMuted || !audioCtx) return;
+        try {
+          const now = audioCtx.currentTime;
+          // 저음 펀치
+          const osc = audioCtx.createOscillator();
+          const oscGain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(36, now + 0.35);
+          oscGain.gain.setValueAtTime(0.24, now);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          osc.connect(oscGain);
+          oscGain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.38);
+
+          // 폭발 노이즈
+          const bufferSize = Math.floor(audioCtx.sampleRate * 0.25);
+          const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const noise = audioCtx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(900, now);
+          const nGain = audioCtx.createGain();
+          nGain.gain.setValueAtTime(0.22, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          noise.connect(filter);
+          filter.connect(nGain);
+          nGain.connect(audioCtx.destination);
+          noise.start(now);
+        } catch (e) {}
+      }
+
+      function playGameOverSound() {
+        if (isMuted || !audioCtx) return;
+        try {
+          const notes = [523.25, 659.25, 783.99];
+          notes.forEach((freq, idx) => {
+            const now = audioCtx.currentTime + idx * 0.1;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.14, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+          });
+        } catch (e) {}
+      }
+
+      // ============================================================
+      // 5. 추적 모드 배지 업데이트
+      // ============================================================
+      function updateTrackingBadge(isHand) {
+        if (isHand) {
+          trackingDot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse';
+          trackingText.textContent = '손끝 추적';
+        } else {
+          trackingDot.className = 'w-1.5 h-1.5 rounded-full bg-sky-400';
+          trackingText.textContent = '마우스·키보드';
+        }
+      }
+
+      // ============================================================
+      // 6. 비차단(Non-blocking) 웹캠 + MediaPipe Hands 동적 로드
+      // ============================================================
+      function loadScriptSafely(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.crossOrigin = 'anonymous';
+          s.onload = () => resolve();
+          s.onerror = () => reject(new Error('Script load failed'));
+          document.head.appendChild(s);
+        });
+      }
+
+      function startWebcamAndMediaPipe() {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            return;
+          }
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          }).then((stream) => {
+            video.srcObject = stream;
+            return video.play();
+          }).then(() => {
+            webcamReady = true;
+            return loadScriptSafely('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
+          }).then(() => {
+            if (typeof window.Hands === 'undefined') return;
+            handsInstance = new window.Hands({
+              locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
+            handsInstance.setOptions({
+              maxNumHands: 1,
+              modelComplexity: 1,
+              minDetectionConfidence: 0.6,
+              minTrackingConfidence: 0.55
+            });
+            handsInstance.onResults((results) => {
+              try {
+                if (results && results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                  const lm = results.multiHandLandmarks[0];
+                  handLandmarks = lm;
+                  handActive = true;
+                  lastHandTimestamp = performance.now();
+                  // 검지 끝 (landmark #8), 거울 모드 X 반전
+                  const tip = lm[8];
+                  pointer.targetX = Math.max(0.02, Math.min(0.98, 1 - tip.x));
+                  pointer.targetY = Math.max(0.02, Math.min(0.98, tip.y));
+                } else {
+                  handActive = false;
+                  handLandmarks = null;
+                }
+              } catch (e) {
+                handActive = false;
+              }
+            });
+          }).catch(() => {
+            // 카메라 권한 거부 또는 MediaPipe 실패 시 조용히 폴백
+          });
+        } catch (e) {
+          // 무시하고 마우스/키보드 모드로 계속 진행
+        }
+      }
+
+      // ============================================================
+      // 7. 게임 시작 / 종료 로직
+      // ============================================================
+      function startGame() {
+        ensureAudio();
+        isPlaying = true;
+        score = 0;
+        timeLeft = GAME_DURATION;
+        starSpawnTimer = 0.1;
+        bombSpawnTimer = 1.4;
+        screenShake = 0;
+        redFlash = 0;
+
+        stars = [];
+        bombs = [];
+        particles = [];
+        shockwaves = [];
+        popups = [];
+
+        scoreEl.textContent = '0';
+        timerEl.textContent = String(GAME_DURATION);
+        timerEl.classList.remove('timer-urgent');
+
+        startOverlay.classList.add('hidden');
+        gameoverOverlay.classList.add('hidden');
+
+        if (timerIntervalId !== null) {
+          clearInterval(timerIntervalId);
+          timerIntervalId = null;
+        }
+
+        timerIntervalId = setInterval(() => {
+          if (!isPlaying) return;
+          timeLeft = Math.max(0, timeLeft - 1);
+          timerEl.textContent = String(timeLeft);
+          if (timeLeft <= 5) {
+            timerEl.classList.add('timer-urgent');
+          }
+          if (timeLeft <= 0) {
+            endGame();
+          }
+        }, 1000);
+      }
+
+      function endGame() {
+        isPlaying = false;
+        if (timerIntervalId !== null) {
+          clearInterval(timerIntervalId);
+          timerIntervalId = null;
+        }
+
+        let isNewRecord = false;
+        if (score > highScore) {
+          highScore = score;
+          isNewRecord = true;
+          try {
+            localStorage.setItem(STORAGE_KEY, String(highScore));
+          } catch (e) {}
+          highscoreEl.textContent = String(highScore);
+        }
+
+        finalScoreEl.textContent = String(score);
+        finalHighscoreEl.textContent = String(highScore);
+        if (isNewRecord && score > 0) {
+          recordBadge.classList.remove('hidden');
+        } else {
+          recordBadge.classList.add('hidden');
+        }
+
+        gameoverOverlay.classList.remove('hidden');
+        playGameOverSound();
+      }
+
+      // ============================================================
+      // 8. 오브젝트 생성 & 이펙트
+      // ============================================================
+      function spawnStar() {
+        const radius = 20 + Math.random() * 6;
+        const margin = radius + 24;
+        const palette = ['#fde047', '#fbbf24', '#7dd3fc'];
+        const color = palette[Math.floor(Math.random() * palette.length)];
+        stars.push({
+          x: margin + Math.random() * Math.max(10, width - margin * 2),
+          y: -radius - 10,
+          radius,
+          speed: height * (0.24 + Math.random() * 0.14),
+          color,
+          rotation: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 3.2
+        });
+      }
+
+      function spawnBomb() {
+        const radius = 22;
+        const margin = radius + 24;
+        bombs.push({
+          x: margin + Math.random() * Math.max(10, width - margin * 2),
+          y: -radius - 12,
+          radius,
+          speed: height * (0.21 + Math.random() * 0.12),
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      function createSparkles(x, y, color) {
+        for (let i = 0; i < 14; i++) {
+          const angle = (Math.PI * 2 * i) / 14 + Math.random() * 0.25;
+          const spd = 80 + Math.random() * 170;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd,
+            size: 2.5 + Math.random() * 4,
+            color,
+            life: 0.42 + Math.random() * 0.22,
+            maxLife: 0.64
+          });
+        }
+      }
+
+      function createExplosion(x, y) {
+        shockwaves.push({
+          x,
+          y,
+          radius: 12,
+          maxRadius: Math.max(width, height) * 0.14,
+          alpha: 0.95
+        });
+        const colors = ['#ef4444', '#f97316', '#facc15', '#475569'];
+        for (let i = 0; i < 24; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const spd = 70 + Math.random() * 230;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd - 30,
+            size: 3 + Math.random() * 6,
+            color: colors[i % colors.length],
+            life: 0.45 + Math.random() * 0.3,
+            maxLife: 0.75
+          });
+        }
+        screenShake = 14;
+        redFlash = 0.42;
+      }
+
+      function addPopup(x, y, text, color) {
+        popups.push({ x, y, text, color, alpha: 1, vy: -70 });
+      }
+
+      // ============================================================
+      // 9. 그리기 헬퍼
+      // ============================================================
+      function drawStarShape(x, y, outerR, innerR, color, rotation) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rotation);
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        let rot = (Math.PI / 2) * 3;
+        const step = Math.PI / 5;
+        ctx.moveTo(0, -outerR);
+        for (let i = 0; i < 5; i++) {
+          ctx.lineTo(Math.cos(rot) * outerR, Math.sin(rot) * outerR);
+          rot += step;
+          ctx.lineTo(Math.cos(rot) * innerR, Math.sin(rot) * innerR);
+          rot += step;
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawBombShape(b, now) {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+
+        // 붉은 경고 오라
+        const pulse = 1 + Math.sin(now * 0.01 + b.phase) * 0.14;
+        const aura = ctx.createRadialGradient(0, 0, b.radius * 0.3, 0, 0, b.radius * 1.75 * pulse);
+        aura.addColorStop(0, 'rgba(239, 68, 68, 0.68)');
+        aura.addColorStop(0.55, 'rgba(239, 68, 68, 0.25)');
+        aura.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 1.75 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 폭탄 본체
+        const body = ctx.createRadialGradient(-b.radius * 0.3, -b.radius * 0.3, 2, 0, 0, b.radius);
+        body.addColorStop(0, '#475569');
+        body.addColorStop(0.5, '#1e293b');
+        body.addColorStop(1, '#020617');
+        ctx.fillStyle = body;
+        ctx.beginPath();
+        ctx.arc(0, 2, b.radius * 0.88, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.8)';
+        ctx.stroke();
+
+        // 심지 & 불꽃
+        ctx.strokeStyle = '#d6d3d1';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -b.radius * 0.78);
+        ctx.quadraticCurveTo(6, -b.radius * 1.18, 11, -b.radius * 1.02);
+        ctx.stroke();
+
+        ctx.fillStyle = Math.random() > 0.4 ? '#facc15' : '#f97316';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(11, -b.radius * 1.02, 4.5 + Math.random() * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.font = 'bold 16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('💣', 0, 3);
+
+        ctx.restore();
+      }
+
+      function drawPrecisionReticle(px, py) {
+        ctx.save();
+
+        // 14px 얇은 시안색 원 (반지름 7px)
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // 실제 판정 반경 표시 (점선)
+        if (Math.abs(hitRadius - 7) > 1) {
+          ctx.save();
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.arc(px, py, hitRadius, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 미세한 십자 눈금
+        const inner = 4;
+        const outer = 12;
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(px - outer, py);
+        ctx.lineTo(px - inner, py);
+        ctx.moveTo(px + inner, py);
+        ctx.lineTo(px + outer, py);
+        ctx.moveTo(px, py - outer);
+        ctx.lineTo(px, py - inner);
+        ctx.moveTo(px, py + inner);
+        ctx.lineTo(px, py + outer);
+        ctx.stroke();
+
+        // 4px 흰색 중심 점 (반지름 2px)
+        ctx.beginPath();
+        ctx.arc(px, py, 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 10. 메인 업데이트 & 렌더링 루프
+      // ============================================================
+      function update(dt, now) {
+        const isHandNow = handActive && (now - lastHandTimestamp < 400);
+        updateTrackingBadge(isHandNow);
+
+        // 키보드 이동 (손 추적이 없을 때 또는 보조 입력으로 동작)
+        if (!isHandNow) {
+          const moveSpd = 0.72 * dt;
+          if (keys.left) pointer.targetX -= moveSpd;
+          if (keys.right) pointer.targetX += moveSpd;
+          if (keys.up) pointer.targetY -= moveSpd;
+          if (keys.down) pointer.targetY += moveSpd;
+        }
+
+        pointer.targetX = Math.max(0.02, Math.min(0.98, pointer.targetX));
+        pointer.targetY = Math.max(0.02, Math.min(0.98, pointer.targetY));
+
+        const lerp = Math.min(1, dt * (isHandNow ? 26 : 20));
+        pointer.x += (pointer.targetX - pointer.x) * lerp;
+        pointer.y += (pointer.targetY - pointer.y) * lerp;
+
+        // 비차단 MediaPipe 프레임 전송
+        if (webcamReady && handsInstance && video.readyState >= 2 && !handSending) {
+          handSending = true;
+          try {
+            handsInstance.send({ image: video }).catch(() => {}).finally(() => {
+              handSending = false;
+            });
+          } catch (e) {
+            handSending = false;
+          }
+        }
+
+        // 화면 흔들림 & 붉은 플래시 감소
+        if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 42);
+        if (redFlash > 0) redFlash = Math.max(0, redFlash - dt * 1.6);
+
+        // 파티클 / 충격파 / 팝업 업데이트
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 180 * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 10) + 120 * dt;
+          sw.alpha -= dt * 2.4;
+          if (sw.alpha <= 0) shockwaves.splice(i, 1);
+        }
+
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          pop.y += pop.vy * dt;
+          pop.alpha -= dt * 1.5;
+          if (pop.alpha <= 0) popups.splice(i, 1);
+        }
+
+        if (!isPlaying) return;
+
+        // 별/폭탄 생성
+        starSpawnTimer -= dt;
+        if (starSpawnTimer <= 0) {
+          spawnStar();
+          const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
+          starSpawnTimer = Math.max(0.36, 0.78 - progress * 0.3);
+        }
+
+        bombSpawnTimer -= dt;
+        if (bombSpawnTimer <= 0) {
+          spawnBomb();
+          const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
+          bombSpawnTimer = Math.max(1.25, 2.3 - progress * 0.75) + Math.random() * 0.7;
+        }
+
+        const px = pointer.x * width;
+        const py = pointer.y * height;
+
+        // 별 정밀 충돌 (스윕 판정 없음, 안쪽 코어 65%만 유효)
+        for (let i = stars.length - 1; i >= 0; i--) {
+          const s = stars[i];
+          s.y += s.speed * dt;
+          s.rotation += s.rotSpeed * dt;
+
+          const dist = Math.hypot(s.x - px, s.y - py);
+          const coreR = s.radius * 0.65;
+          if (dist <= hitRadius + coreR) {
+            score += 1;
+            scoreEl.textContent = String(score);
+            createSparkles(s.x, s.y, s.color);
+            addPopup(s.x, s.y - 10, '+1', s.color);
+            playChimeSound();
+            stars.splice(i, 1);
+            continue;
+          }
+
+          if (s.y - s.radius > height + 30) {
+            stars.splice(i, 1);
+          }
+        }
+
+        // 폭탄 정밀 충돌 (스윕 판정 없음, 안쪽 코어 60%만 유효)
+        for (let i = bombs.length - 1; i >= 0; i--) {
+          const b = bombs[i];
+          b.y += b.speed * dt;
+          b.x += Math.sin(b.y * 0.016 + b.phase) * 26 * dt;
+
+          const dist = Math.hypot(b.x - px, b.y - py);
+          const coreR = b.radius * 0.60;
+          if (dist <= hitRadius + coreR) {
+            score = Math.max(0, score - 3);
+            scoreEl.textContent = String(score);
+            createExplosion(b.x, b.y);
+            addPopup(b.x, b.y - 12, 'BOOM! -3', '#f87171');
+            playBoomSound();
+            bombs.splice(i, 1);
+            continue;
+          }
+
+          if (b.y - b.radius > height + 40) {
+            bombs.splice(i, 1);
+          }
+        }
+      }
+
+      function render(now) {
+        ctx.save();
+
+        // 폭발 화면 흔들림
+        if (screenShake > 0.2) {
+          const sx = (Math.random() - 0.5) * screenShake;
+          const sy = (Math.random() - 0.5) * screenShake;
+          ctx.translate(sx, sy);
+        }
+
+        // 배경 (웹캠 거울 모드 또는 밤하늘 그라데이션)
+        if (webcamReady && video.readyState >= 2) {
+          ctx.save();
+          ctx.scale(-1, 1);
+          // 화면 비율에 맞게 cover 렌더링
+          const vw = video.videoWidth || 640;
+          const vh = video.videoHeight || 480;
+          const scale = Math.max(width / vw, height / vh);
+          const dw = vw * scale;
+          const dh = vh * scale;
+          const dx = -width + (width - dw) / 2;
+          const dy = (height - dh) / 2;
+          ctx.drawImage(video, dx, dy, dw, dh);
+          ctx.restore();
+
+          // 가독성을 위한 살짝 어두운 오버레이
+          ctx.fillStyle = 'rgba(8, 14, 34, 0.36)';
+          ctx.fillRect(0, 0, width, height);
+        } else {
+          const grad = ctx.createLinearGradient(0, 0, 0, height);
+          grad.addColorStop(0, '#090f24');
+          grad.addColorStop(0.55, '#152147');
+          grad.addColorStop(1, '#060913');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, width, height);
+
+          for (let i = 0; i < bgStars.length; i++) {
+            const st = bgStars[i];
+            const tw = 0.45 + 0.55 * Math.sin(now * 0.002 * st.speed + st.phase);
+            ctx.fillStyle = `rgba(255, 255, 255, ${st.alpha * tw})`;
+            ctx.beginPath();
+            ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // 검지 손가락 마디 가이드 라인 (손 감지 시 은은하게 표시)
+        if (handActive && handLandmarks && (now - lastHandTimestamp < 400)) {
+          ctx.save();
+          const idxs = [5, 6, 7, 8];
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          idxs.forEach((lmIdx, i) => {
+            const lm = handLandmarks[lmIdx];
+            const lx = (1 - lm.x) * width;
+            const ly = lm.y * height;
+            if (i === 0) ctx.moveTo(lx, ly);
+            else ctx.lineTo(lx, ly);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 별 & 폭탄 그리기
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          drawStarShape(s.x, s.y, s.radius, s.radius * 0.46, s.color, s.rotation);
+        }
+        for (let i = 0; i < bombs.length; i++) {
+          drawBombShape(bombs[i], now);
+        }
+
+        // 충격파
+        for (let i = 0; i < shockwaves.length; i++) {
+          const sw = shockwaves[i];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, sw.alpha);
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 5 * sw.alpha + 1;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 파티클
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 점수 팝업
+        for (let i = 0; i < popups.length; i++) {
+          const pop = popups[i];
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pop.alpha);
+          ctx.font = 'bold 26px "Jua", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = pop.color;
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+          ctx.shadowBlur = 8;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+
+        // 정밀 조준 레티클
+        drawPrecisionReticle(pointer.x * width, pointer.y * height);
+
+        ctx.restore();
+
+        // 폭발 붉은 플래시
+        if (redFlash > 0.01) {
+          const flashGrad = ctx.createRadialGradient(
+            width / 2, height / 2, Math.min(width, height) * 0.2,
+            width / 2, height / 2, Math.max(width, height) * 0.75
+          );
+          flashGrad.addColorStop(0, `rgba(239, 68, 68, ${redFlash * 0.2})`);
+          flashGrad.addColorStop(1, `rgba(220, 38, 38, ${redFlash})`);
+          ctx.fillStyle = flashGrad;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+
+      function loop(now) {
+        if (!lastTime) lastTime = now;
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        update(dt, now);
+        render(now);
+        requestAnimationFrame(loop);
+      }
+
+      // ============================================================
+      // 11. 이벤트 바인딩 (즉시 등록 — 카메라/MediaPipe 비차단)
+      // ============================================================
+      startBtn.addEventListener('click', startGame);
+      restartBtn.addEventListener('click', startGame);
+
+      muteBtn.addEventListener('click', () => {
+        isMuted = !isMuted;
+        muteIcon.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      hitRadiusSlider.addEventListener('input', (e) => {
+        hitRadius = Number(e.target.value) || 8;
+        hitRadiusVal.textContent = `${hitRadius}px`;
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (e.key === 'ArrowLeft' || k === 'a') keys.left = true;
+        if (e.key === 'ArrowRight' || k === 'd') keys.right = true;
+        if (e.key === 'ArrowUp' || k === 'w') keys.up = true;
+        if (e.key === 'ArrowDown' || k === 's') keys.down = true;
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (e.key === 'ArrowLeft' || k === 'a') keys.left = false;
+        if (e.key === 'ArrowRight' || k === 'd') keys.right = false;
+        if (e.key === 'ArrowUp' || k === 'w') keys.up = false;
+        if (e.key === 'ArrowDown' || k === 's') keys.down = false;
+      });
+
+      function updatePointerFromClient(clientX, clientY) {
+        if (handActive && (performance.now() - lastHandTimestamp < 400)) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        pointer.targetX = (clientX - rect.left) / rect.width;
+        pointer.targetY = (clientY - rect.top) / rect.height;
+      }
+
+      canvas.addEventListener('mousemove', (e) => {
+        updatePointerFromClient(e.clientX, e.clientY);
+      });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+          updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) {
+          updatePointerFromClient(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      // 초기화 실행 (게임 루프를 먼저 시작하고, 카메라는 백그라운드로 비차단 초기화)
+      resizeCanvas();
+      requestAnimationFrame(loop);
+      startWebcamAndMediaPipe();
+    })();
+  </script>
+</body>
+</html>
